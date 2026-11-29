@@ -98,7 +98,7 @@ export async function sendVerificationEmail(
   name: string,
   rawToken: string,
 ) {
-  const link = `${env.CLIENT_URL}/verify-email?token=${rawToken}`;
+  const link = `${env.CLIENT_URL}/auth/verify-email?token=${rawToken}`;
   logDevToken("verify", rawToken, link);
   const text = "Nhấn nút bên dưới để xác thực email (hết hạn sau 24 giờ).";
   await sendMail(
@@ -114,7 +114,7 @@ export async function sendPasswordResetEmail(
   name: string,
   rawToken: string,
 ) {
-  const link = `${env.CLIENT_URL}/reset-password?token=${rawToken}`;
+  const link = `${env.CLIENT_URL}/auth/reset-password?token=${rawToken}`;
   logDevToken("reset", rawToken, link);
   const text = "Nhấn nút bên dưới để đặt lại mật khẩu (hết hạn sau 1 giờ).";
   await sendMail(
