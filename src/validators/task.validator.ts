@@ -1,0 +1,41 @@
+import { z } from "zod";
+
+// "YYYY-MM-DD" và phải là ngày có thật (không nhận 2026-02-31)
+const dateString = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày phải có dạng YYYY-MM-DD")
+  .refine((s) => {
+    const d = new Date(`${s}T00:00:00.000Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+  }, "Ngày không hợp lệ");
+
+const title = z.string().trim().min(1, "Tên task không được để trống").max(500);
+const description = z.string().max(5000);
+const priority = z.number().int().min(1).max(4);
+
+export const createTaskSchema = z.object({
+  title,
+  description: description.default(""),
+  priority: priority.default(4),
+  dueDate: dateString.nullable().optional(),
+});
+
+export const updateTaskSchema = z
+  .object({
+    title,
+    description,
+    priority,
+    dueDate: dateString.nullable(),
+    completed: z.boolean(),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, {
+    message: "Không có dữ liệu để cập nhật",
+  });
+
+export const listTasksQuerySchema = z.object({
+  completed: z.enum(["true", "false"]).optional(),
+});
+
+export type CreateTaskInput = z.infer<typeof createTaskSchema>;
+export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;

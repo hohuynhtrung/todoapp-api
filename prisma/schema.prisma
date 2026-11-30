@@ -22,6 +22,7 @@ model User {
     updatedAt       DateTime       @updatedAt @map("updated_at")
     tokens          Token[]
     refreshTokens   RefreshToken[]
+    tasks           Task[]
 
     @@map("users")
 }
@@ -52,4 +53,21 @@ model RefreshToken {
     @@index([userId])
     @@index([familyId])
     @@map("refresh_tokens")
+}
+
+model Task {
+    id          String    @id @default(uuid())
+    title       String
+    description String    @default("")
+    priority    Int       @default(4)
+    dueDate     DateTime? @map("due_date") @db.Date
+    completedAt DateTime? @map("completed_at")
+    createdAt   DateTime  @default(now()) @map("created_at")
+    updatedAt   DateTime  @updatedAt @map("updated_at")
+    userId      String    @map("user_id")
+    user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId, completedAt])
+    @@index([userId, dueDate])
+    @@map("tasks")
 }
