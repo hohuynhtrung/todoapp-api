@@ -23,6 +23,7 @@ model User {
     tokens          Token[]
     refreshTokens   RefreshToken[]
     tasks           Task[]
+    projects        Project[]
 
     @@map("users")
 }
@@ -66,8 +67,25 @@ model Task {
     updatedAt   DateTime  @updatedAt @map("updated_at")
     userId      String    @map("user_id")
     user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    project     Project?  @relation(fields: [projectId], references: [id])
+    projectId   String?
 
     @@index([userId, completedAt])
     @@index([userId, dueDate])
     @@map("tasks")
+}
+
+model Project {
+    id        String   @id @default(uuid())
+    name      String
+    color     String   @default("charcoal")
+    position  Int      @default(0)
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+    userId    String   @map("user_id")
+    user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    tasks     Task[]
+
+    @@index([userId, position])
+    @@map("projects")
 }
