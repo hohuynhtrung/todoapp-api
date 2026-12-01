@@ -37,6 +37,11 @@ export const updateTaskSchema = z
 
 export const listTasksQuerySchema = z.object({
   completed: z.enum(["true", "false"]).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+  cursor: z.string().min(1).optional(),
+  projectId: z.string().min(1).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
 });
 
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;

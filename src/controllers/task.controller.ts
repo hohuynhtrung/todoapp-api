@@ -10,8 +10,21 @@ const ok = (res: Response, data: unknown = null, status = 200) =>
   res.status(status).json({ success: true, data });
 
 export const list = async (req: Request, res: Response) => {
-  const { completed } = listTasksQuerySchema.parse(req.query);
-  ok(res, { tasks: await taskService.list(req.userId!, completed === "true") });
+  const q = listTasksQuerySchema.parse(req.query);
+  if (q.completed === "true") {
+    ok(
+      res,
+      await taskService.listCompleted(req.userId!, {
+        limit: q.limit,
+        cursor: q.cursor,
+        projectId: q.projectId,
+        from: q.from,
+        to: q.to,
+      }),
+    );
+  } else {
+    ok(res, { tasks: await taskService.list(req.userId!), nextCursor: null });
+  }
 };
 
 export const create = async (req: Request, res: Response) => {
