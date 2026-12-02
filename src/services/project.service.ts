@@ -65,7 +65,26 @@ export const projectService = {
 
   // Xóa project kéo theo xóa toàn bộ task của nó (onDelete: Cascade)
   async remove(userId: string, id: string) {
-    await findOwned(userId, id);
-    await prisma.project.delete({ where: { id } });
+    const project = await findOwned(userId, id);
+
+    await prisma.$transaction(async (tx) => {
+      const tasks = await tx.task.findMany({
+        where: { projectId: id, userId },
+        select: { id: true, title: true },
+      });
+      if (tasks.length > 0) {
+        await tx.activityEvent.createMany({
+          data: tasks.map((t) => ({
+            userId,
+            action: "DELETED" as const,
+            taskId: t.id,
+            taskTitle: t.title,
+            projectId: id,
+            projectName: project.name,
+          })),
+        });
+      }
+      await tx.project.delete({ where: { id } });
+    });
   },
 };

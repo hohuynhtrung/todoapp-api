@@ -13,17 +13,18 @@ enum TokenType {
 }
 
 model User {
-    id              String         @id @default(uuid())
+    id              String          @id @default(uuid())
     name            String
-    email           String         @unique
-    passwordHash    String         @map("password_hash")
-    emailVerifiedAt DateTime?      @map("email_verified_at")
-    createdAt       DateTime       @default(now()) @map("created_at")
-    updatedAt       DateTime       @updatedAt @map("updated_at")
+    email           String          @unique
+    passwordHash    String          @map("password_hash")
+    emailVerifiedAt DateTime?       @map("email_verified_at")
+    createdAt       DateTime        @default(now()) @map("created_at")
+    updatedAt       DateTime        @updatedAt @map("updated_at")
     tokens          Token[]
     refreshTokens   RefreshToken[]
     tasks           Task[]
     projects        Project[]
+    activityEvents  ActivityEvent[]
 
     @@map("users")
 }
@@ -88,4 +89,27 @@ model Project {
 
     @@index([userId, position])
     @@map("projects")
+}
+
+enum ActivityAction {
+    ADDED
+    COMPLETED
+    UNCOMPLETED
+    DELETED
+}
+
+model ActivityEvent {
+    id          String         @id @default(uuid())
+    action      ActivityAction
+    taskId      String?        @map("task_id")
+    taskTitle   String         @map("task_title")
+    projectId   String?        @map("project_id") // null = Inbox
+    projectName String?        @map("project_name") // tên project tại thời điểm đó
+    occurredAt  DateTime       @default(now()) @map("occurred_at")
+    userId      String         @map("user_id")
+    user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId, occurredAt, id])
+    @@index([userId, projectId])
+    @@map("activity_events")
 }
