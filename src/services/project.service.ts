@@ -5,6 +5,7 @@ import type {
   CreateProjectInput,
   UpdateProjectInput,
 } from "../validators/project.validator.js";
+import { computePositionUpdates } from "../utils/reorder.js";
 
 const MAX_PROJECTS = 100;
 
@@ -86,5 +87,31 @@ export const projectService = {
       }
       await tx.project.delete({ where: { id } });
     });
+  },
+
+  async reorder(userId: string, orderedIds: string[]) {
+    const rows = await prisma.project.findMany({
+      where: { userId, id: { in: orderedIds } },
+      select: { id: true, position: true },
+    });
+    if (rows.length !== orderedIds.length) {
+      throw new AppError(
+        404,
+        "PROJECT_NOT_FOUND",
+        "Không tìm thấy một hoặc nhiều project",
+      );
+    }
+
+    const updates = computePositionUpdates(rows, orderedIds);
+    if (updates.length > 0) {
+      await prisma.$transaction(
+        updates.map((u) =>
+          prisma.project.update({
+            where: { id: u.id },
+            data: { position: u.position },
+          }),
+        ),
+      );
+    }
   },
 };

@@ -10,5 +10,6 @@ router.get("/", c.list);
 router.post("/", c.create);
 router.patch("/:id", c.update);
 router.delete("/:id", c.remove);
+router.put("/reorder", c.reorder);
 
 export default router;

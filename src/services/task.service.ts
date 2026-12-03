@@ -7,6 +7,7 @@ import type {
   CreateTaskInput,
   UpdateTaskInput,
 } from "../validators/task.validator.js";
+import { computePositionUpdates } from "../utils/reorder.js";
 
 type Db = Prisma.TransactionClient;
 
@@ -24,6 +25,7 @@ const toPublicTask = (t: TaskWithLabels) => ({
   dueDate: t.dueDate ? t.dueDate.toISOString().slice(0, 10) : null,
   projectId: t.projectId,
   labelIds: t.labels.map((l) => l.id),
+  position: t.position,
   completedAt: t.completedAt ? t.completedAt.toISOString() : null,
   createdAt: t.createdAt.toISOString(),
   updatedAt: t.updatedAt.toISOString(),
@@ -64,13 +66,21 @@ async function projectNameOf(db: Db, userId: string, projectId: string | null) {
   return project?.name ?? null;
 }
 
+async function nextPosition(userId: string, projectId: string | null) {
+  const { _max } = await prisma.task.aggregate({
+    where: { userId, projectId },
+    _max: { position: true },
+  });
+  return (_max.position ?? 0) + 1;
+}
+
 export const taskService = {
   // Task chưa hoàn thành (không phân trang)
   async list(userId: string) {
     const tasks = await prisma.task.findMany({
       where: { userId, completedAt: null },
       include: withLabels,
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "asc" }, { createdAt: "asc" }],
     });
     return tasks.map(toPublicTask);
   },
@@ -131,6 +141,7 @@ export const taskService = {
       : null;
     const labelIds = [...new Set(input.labelIds ?? [])];
     await assertLabelsOwned(userId, labelIds);
+    const position = await nextPosition(userId, input.projectId ?? null);
 
     const task = await prisma.$transaction(async (tx) => {
       const created = await tx.task.create({
@@ -141,6 +152,7 @@ export const taskService = {
           priority: input.priority,
           dueDate: input.dueDate ? toDate(input.dueDate) : null,
           projectId: input.projectId ?? null,
+          position,
           labels: { connect: labelIds.map((id) => ({ id })) },
         },
         include: withLabels,
@@ -170,13 +182,19 @@ export const taskService = {
       projectId?: string | null;
       completedAt?: Date | null;
       labels?: { set: { id: string }[] };
+      position?: number;
     } = {};
     if (input.title !== undefined) data.title = input.title;
     if (input.description !== undefined) data.description = input.description;
     if (input.priority !== undefined) data.priority = input.priority;
     if (input.dueDate !== undefined)
       data.dueDate = input.dueDate ? toDate(input.dueDate) : null;
-    if (input.projectId !== undefined) data.projectId = input.projectId;
+    if (input.projectId !== undefined) {
+      data.projectId = input.projectId;
+      if (input.projectId !== existing.projectId) {
+        data.position = await nextPosition(userId, input.projectId);
+      }
+    }
     if (input.labelIds !== undefined) {
       const ids = [...new Set(input.labelIds)];
       await assertLabelsOwned(userId, ids);
@@ -229,5 +247,31 @@ export const taskService = {
       });
       await tx.task.delete({ where: { id } });
     });
+  },
+  // Nhận danh sách id theo thứ tự mới của MỘT danh sách (Inbox hoặc một project) và đánh số lại 1..n
+  async reorder(userId: string, orderedIds: string[]) {
+    const rows = await prisma.task.findMany({
+      where: { userId, completedAt: null, id: { in: orderedIds } },
+      select: { id: true, position: true },
+    });
+    if (rows.length !== orderedIds.length) {
+      throw new AppError(
+        404,
+        "TASK_NOT_FOUND",
+        "Không tìm thấy một hoặc nhiều task",
+      );
+    }
+
+    const updates = computePositionUpdates(rows, orderedIds);
+    if (updates.length > 0) {
+      await prisma.$transaction(
+        updates.map((u) =>
+          prisma.task.update({
+            where: { id: u.id },
+            data: { position: u.position },
+          }),
+        ),
+      );
+    }
   },
 };

@@ -4,6 +4,7 @@ import {
   createProjectSchema,
   updateProjectSchema,
 } from "../validators/project.validator.js";
+import { reorderSchema } from "../validators/reorder.validator.js";
 
 const ok = (res: Response, data: unknown = null, status = 200) =>
   res.status(status).json({ success: true, data });
@@ -30,5 +31,11 @@ export const update = async (req: Request, res: Response) => {
 
 export const remove = async (req: Request, res: Response) => {
   await projectService.remove(req.userId!, String(req.params.id));
+  ok(res);
+};
+
+export const reorder = async (req: Request, res: Response) => {
+  const { orderedIds } = reorderSchema.parse(req.body);
+  await projectService.reorder(req.userId!, orderedIds);
   ok(res);
 };
