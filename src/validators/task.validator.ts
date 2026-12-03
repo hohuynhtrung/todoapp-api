@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+const labelIds = z.array(z.string().min(1)).max(50);
+
 const dateString = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày phải có dạng YYYY-MM-DD")
@@ -19,6 +21,7 @@ export const createTaskSchema = z.object({
   priority: priority.default(4),
   dueDate: dateString.nullable().optional(),
   projectId: projectId.optional(),
+  labelIds: labelIds.optional(),
 });
 
 export const updateTaskSchema = z
@@ -28,6 +31,7 @@ export const updateTaskSchema = z
     priority,
     dueDate: dateString.nullable(),
     projectId,
+    labelIds,
     completed: z.boolean(),
   })
   .partial()

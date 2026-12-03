@@ -25,6 +25,8 @@ model User {
     tasks           Task[]
     projects        Project[]
     activityEvents  ActivityEvent[]
+    labels          Label[]
+    filters         Filter[]
 
     @@map("users")
 }
@@ -70,6 +72,7 @@ model Task {
     user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
     project     Project?  @relation(fields: [projectId], references: [id])
     projectId   String?
+    labels      Label[]
 
     @@index([userId, completedAt])
     @@index([userId, dueDate])
@@ -112,4 +115,34 @@ model ActivityEvent {
     @@index([userId, occurredAt, id])
     @@index([userId, projectId])
     @@map("activity_events")
+}
+
+model Label {
+    id         String   @id @default(uuid())
+    name       String
+    color      String   @default("charcoal")
+    isFavorite Boolean  @default(false) @map("is_favorite")
+    createdAt  DateTime @default(now()) @map("created_at")
+    updatedAt  DateTime @updatedAt @map("updated_at")
+    userId     String   @map("user_id")
+    user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    tasks      Task[]
+
+    @@unique([userId, name])
+    @@map("labels")
+}
+
+model Filter {
+    id         String   @id @default(uuid())
+    name       String
+    query      String
+    color      String   @default("charcoal")
+    isFavorite Boolean  @default(false) @map("is_favorite")
+    createdAt  DateTime @default(now()) @map("created_at")
+    updatedAt  DateTime @updatedAt @map("updated_at")
+    userId     String   @map("user_id")
+    user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@map("filters")
 }

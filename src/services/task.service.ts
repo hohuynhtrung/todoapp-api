@@ -2,7 +2,7 @@ import { prisma } from "../lib/prisma.js";
 import { AppError } from "../utils/app-error.js";
 import { decodeCursor, encodeCursor } from "../utils/cursor.js";
 import { logActivity } from "./activity.service.js";
-import type { Prisma, Task } from "../generated/prisma/client.js";
+import type { Prisma } from "../generated/prisma/client.js";
 import type {
   CreateTaskInput,
   UpdateTaskInput,
@@ -10,15 +10,20 @@ import type {
 
 type Db = Prisma.TransactionClient;
 
+// Luôn lấy kèm id các nhãn của task
+const withLabels = { labels: { select: { id: true } } } as const;
+type TaskWithLabels = Prisma.TaskGetPayload<{ include: typeof withLabels }>;
+
 const toDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
 
-const toPublicTask = (t: Task) => ({
+const toPublicTask = (t: TaskWithLabels) => ({
   id: t.id,
   title: t.title,
   description: t.description,
   priority: t.priority,
   dueDate: t.dueDate ? t.dueDate.toISOString().slice(0, 10) : null,
   projectId: t.projectId,
+  labelIds: t.labels.map((l) => l.id),
   completedAt: t.completedAt ? t.completedAt.toISOString() : null,
   createdAt: t.createdAt.toISOString(),
   updatedAt: t.updatedAt.toISOString(),
@@ -30,7 +35,6 @@ async function findOwned(userId: string, id: string) {
   return task;
 }
 
-// Không cho gắn task vào project của người khác; trả về tên project để ghi vào nhật ký
 async function getOwnedProject(userId: string, projectId: string) {
   const project = await prisma.project.findFirst({
     where: { id: projectId, userId },
@@ -39,6 +43,16 @@ async function getOwnedProject(userId: string, projectId: string) {
   if (!project)
     throw new AppError(404, "PROJECT_NOT_FOUND", "Không tìm thấy project");
   return project;
+}
+
+// Không cho gắn nhãn của người khác
+async function assertLabelsOwned(userId: string, ids: string[]) {
+  if (ids.length === 0) return;
+  const count = await prisma.label.count({
+    where: { userId, id: { in: ids } },
+  });
+  if (count !== ids.length)
+    throw new AppError(404, "LABEL_NOT_FOUND", "Không tìm thấy nhãn");
 }
 
 async function projectNameOf(db: Db, userId: string, projectId: string | null) {
@@ -55,6 +69,7 @@ export const taskService = {
   async list(userId: string) {
     const tasks = await prisma.task.findMany({
       where: { userId, completedAt: null },
+      include: withLabels,
       orderBy: { createdAt: "asc" },
     });
     return tasks.map(toPublicTask);
@@ -93,6 +108,7 @@ export const taskService = {
             }
           : {}),
       },
+      include: withLabels,
       orderBy: [{ completedAt: "desc" }, { id: "desc" }],
       take: opts.limit + 1,
     });
@@ -113,6 +129,8 @@ export const taskService = {
     const project = input.projectId
       ? await getOwnedProject(userId, input.projectId)
       : null;
+    const labelIds = [...new Set(input.labelIds ?? [])];
+    await assertLabelsOwned(userId, labelIds);
 
     const task = await prisma.$transaction(async (tx) => {
       const created = await tx.task.create({
@@ -123,7 +141,9 @@ export const taskService = {
           priority: input.priority,
           dueDate: input.dueDate ? toDate(input.dueDate) : null,
           projectId: input.projectId ?? null,
+          labels: { connect: labelIds.map((id) => ({ id })) },
         },
+        include: withLabels,
       });
       await logActivity(tx, {
         userId,
@@ -149,6 +169,7 @@ export const taskService = {
       dueDate?: Date | null;
       projectId?: string | null;
       completedAt?: Date | null;
+      labels?: { set: { id: string }[] };
     } = {};
     if (input.title !== undefined) data.title = input.title;
     if (input.description !== undefined) data.description = input.description;
@@ -156,6 +177,11 @@ export const taskService = {
     if (input.dueDate !== undefined)
       data.dueDate = input.dueDate ? toDate(input.dueDate) : null;
     if (input.projectId !== undefined) data.projectId = input.projectId;
+    if (input.labelIds !== undefined) {
+      const ids = [...new Set(input.labelIds)];
+      await assertLabelsOwned(userId, ids);
+      data.labels = { set: ids.map((labelId) => ({ id: labelId })) }; // thay toàn bộ nhãn của task
+    }
 
     // Chỉ ghi sự kiện khi trạng thái hoàn thành THỰC SỰ đổi
     let action: "COMPLETED" | "UNCOMPLETED" | null = null;
@@ -169,7 +195,11 @@ export const taskService = {
     }
 
     const task = await prisma.$transaction(async (tx) => {
-      const updated = await tx.task.update({ where: { id }, data });
+      const updated = await tx.task.update({
+        where: { id },
+        data,
+        include: withLabels,
+      });
       if (action) {
         await logActivity(tx, {
           userId,
@@ -189,7 +219,6 @@ export const taskService = {
     const task = await findOwned(userId, id);
 
     await prisma.$transaction(async (tx) => {
-      // Ghi nhật ký TRƯỚC khi xóa để còn lấy được tên task và tên project
       await logActivity(tx, {
         userId,
         action: "DELETED",
