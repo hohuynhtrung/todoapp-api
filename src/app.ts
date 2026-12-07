@@ -9,6 +9,7 @@ import projectRoutes from "./routes/project.routes.js";
 import activityRoutes from "./routes/activity.routes.js";
 import labelRoutes from "./routes/label.routes.js";
 import filterRoutes from "./routes/filter.routes.js";
+import sectionRoutes from "./routes/section.routes.js";
 import { errorHandler, notFound } from "./middlewares/error.middleware.js";
 
 export const app = express();
@@ -25,6 +26,7 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 100 });
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/projects", projectRoutes);
+app.use("/api/sections", sectionRoutes);
 app.use("/api/activity", activityRoutes);
 app.use("/api/labels", labelRoutes);
 app.use("/api/filters", filterRoutes);

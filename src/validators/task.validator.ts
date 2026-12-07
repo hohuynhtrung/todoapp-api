@@ -14,6 +14,7 @@ const title = z.string().trim().min(1, "Tên task không được để trống"
 const description = z.string().max(5000);
 const priority = z.number().int().min(1).max(4);
 const projectId = z.string().min(1).nullable(); // null = Inbox
+const sectionId = z.string().min(1).nullable();
 
 export const createTaskSchema = z.object({
   title,
@@ -22,6 +23,8 @@ export const createTaskSchema = z.object({
   dueDate: dateString.nullable().optional(),
   projectId: projectId.optional(),
   labelIds: labelIds.optional(),
+  parentId: z.string().min(1).nullable().optional(),
+  sectionId: sectionId.optional(),
 });
 
 export const updateTaskSchema = z
@@ -32,6 +35,7 @@ export const updateTaskSchema = z
     dueDate: dateString.nullable(),
     projectId,
     labelIds,
+    sectionId,
     completed: z.boolean(),
   })
   .partial()

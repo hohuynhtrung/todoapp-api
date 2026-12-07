@@ -9,3 +9,12 @@ export const reorderSchema = z.object({
       message: "Danh sách có id trùng nhau",
     }),
 });
+
+export const reorderTasksSchema = reorderSchema.extend({
+  container: z
+    .object({
+      parentId: z.string().min(1).nullable(),
+      sectionId: z.string().min(1).nullable(),
+    })
+    .optional(),
+});

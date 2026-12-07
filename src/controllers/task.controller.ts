@@ -6,6 +6,7 @@ import {
   updateTaskSchema,
 } from "../validators/task.validator.js";
 import { reorderSchema } from "../validators/reorder.validator.js";
+import { reorderTasksSchema } from "../validators/reorder.validator.js";
 
 const ok = (res: Response, data: unknown = null, status = 200) =>
   res.status(status).json({ success: true, data });
@@ -46,7 +47,7 @@ export const remove = async (req: Request, res: Response) => {
 };
 
 export const reorder = async (req: Request, res: Response) => {
-  const { orderedIds } = reorderSchema.parse(req.body);
-  await taskService.reorder(req.userId!, orderedIds);
+  const { orderedIds, container } = reorderTasksSchema.parse(req.body);
+  await taskService.reorder(req.userId!, orderedIds, container);
   ok(res);
 };
