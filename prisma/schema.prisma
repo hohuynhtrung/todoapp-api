@@ -80,6 +80,7 @@ model Task {
     children    Task[]    @relation("TaskTree")
     sectionId   String?   @map("section_id")
     section     Section?  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+    recurrence  String?
 
     @@index([userId, completedAt])
     @@index([userId, dueDate])

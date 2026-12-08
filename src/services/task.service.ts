@@ -13,6 +13,27 @@ type Db = Prisma.TransactionClient;
 
 const MAX_DEPTH = 4; // task gốc là cấp 1, task con sâu nhất là cấp 4
 
+import {
+  firstOccurrence,
+  nextOccurrence,
+  type Recurrence,
+} from "../utils/recurrence.js";
+import { recurrenceSchema } from "../validators/recurrence.validator.js";
+
+const todayUTC = () => new Date().toISOString().slice(0, 10);
+const dateOnly = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+
+// Đọc quy tắc đã lưu; dữ liệu hỏng thì coi như không lặp
+function parseStoredRecurrence(json: string | null): Recurrence | null {
+  if (!json) return null;
+  try {
+    const parsed = recurrenceSchema.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 const withLabels = { labels: { select: { id: true } } } as const;
 type TaskWithLabels = Prisma.TaskGetPayload<{ include: typeof withLabels }>;
 
@@ -29,6 +50,7 @@ const toPublicTask = (t: TaskWithLabels) => ({
   parentId: t.parentId,
   labelIds: t.labels.map((l) => l.id),
   position: t.position,
+  recurrence: parseStoredRecurrence(t.recurrence),
   completedAt: t.completedAt ? t.completedAt.toISOString() : null,
   createdAt: t.createdAt.toISOString(),
   updatedAt: t.updatedAt.toISOString(),
@@ -269,6 +291,12 @@ export const taskService = {
     let projectId = input.projectId ?? null;
     let sectionId = input.sectionId ?? null;
     const parentId = input.parentId ?? null;
+    const recurrence = input.recurrence ?? null;
+    const dueDate =
+      input.dueDate ??
+      (recurrence
+        ? firstOccurrence(recurrence, input.today ?? todayUTC())
+        : null);
 
     if (parentId) {
       const parent = await prisma.task.findFirst({
@@ -311,7 +339,8 @@ export const taskService = {
           title: input.title,
           description: input.description,
           priority: input.priority,
-          dueDate: input.dueDate ? toDate(input.dueDate) : null,
+          dueDate: dueDate ? toDate(dueDate) : null,
+          recurrence: recurrence ? JSON.stringify(recurrence) : null,
           projectId,
           sectionId,
           parentId,
@@ -371,6 +400,7 @@ export const taskService = {
       sectionId?: string | null;
       parentId?: string | null;
       position?: number;
+      recurrence?: string | null;
       completedAt?: Date | null;
       labels?: { set: { id: string }[] };
     } = {};
@@ -396,11 +426,35 @@ export const taskService = {
       });
     }
 
+    const rule =
+      input.recurrence !== undefined
+        ? input.recurrence
+        : parseStoredRecurrence(existing.recurrence);
+    const today = input.today ?? todayUTC();
+    if (input.recurrence !== undefined) {
+      data.recurrence = input.recurrence
+        ? JSON.stringify(input.recurrence)
+        : null;
+      // Đặt lặp lại cho task chưa có ngày: lấy ngày đầu tiên theo quy tắc
+      if (input.recurrence && !existing.dueDate && !input.dueDate) {
+        data.dueDate = toDate(firstOccurrence(input.recurrence, today));
+      }
+    }
+
     // --- Hoàn thành / mở lại: chỉ khi trạng thái THỰC SỰ đổi ---
-    let completion: "COMPLETED" | "UNCOMPLETED" | null = null;
+    let completion: "COMPLETED" | "UNCOMPLETED" | "RECURRED" | null = null;
     if (input.completed !== undefined) {
       const wasCompleted = existing.completedAt !== null;
-      if (input.completed && !wasCompleted) completion = "COMPLETED";
+      if (input.completed && !wasCompleted) {
+        if (rule) {
+          completion = "RECURRED";
+          data.dueDate = toDate(
+            nextOccurrence(rule, dateOnly(existing.dueDate), today),
+          );
+        } else {
+          completion = "COMPLETED";
+        }
+      }
       if (!input.completed && wasCompleted) {
         completion = "UNCOMPLETED";
         data.completedAt = null;
@@ -437,6 +491,19 @@ export const taskService = {
         affected.push(
           ...reopened.map((t) => ({ ...t, action: "UNCOMPLETED" as const })),
         );
+      } else if (completion === "RECURRED") {
+        // Task lặp lại sang kỳ kế: đặt lại các task con đã hoàn thành để dùng cho kỳ mới
+        const nodes = await tx.task.findMany({
+          where: { userId, projectId: existing.projectId },
+          select: { id: true, parentId: true },
+        });
+        const ids = descendantIds(childrenMap(nodes), id);
+        if (ids.length > 0) {
+          await tx.task.updateMany({
+            where: { id: { in: ids }, userId, completedAt: { not: null } },
+            data: { completedAt: null },
+          });
+        }
       }
 
       const updated = await tx.task.update({
@@ -444,7 +511,9 @@ export const taskService = {
         data,
         include: withLabels,
       });
-
+      if (completion === "RECURRED") {
+        affected.push({ id, title: updated.title, action: "COMPLETED" }); // mỗi lần tick là một lượt "completed"
+      }
       if (completion === "UNCOMPLETED") {
         affected.push({ id, title: updated.title, action: "UNCOMPLETED" });
       }

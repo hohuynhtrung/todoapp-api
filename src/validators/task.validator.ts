@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { recurrenceSchema } from "./recurrence.validator.js";
 
 const labelIds = z.array(z.string().min(1)).max(50);
 
@@ -13,7 +14,7 @@ const dateString = z
 const title = z.string().trim().min(1, "Tên task không được để trống").max(500);
 const description = z.string().max(5000);
 const priority = z.number().int().min(1).max(4);
-const projectId = z.string().min(1).nullable(); // null = Inbox
+const projectId = z.string().min(1).nullable();
 const sectionId = z.string().min(1).nullable();
 
 export const createTaskSchema = z.object({
@@ -25,6 +26,8 @@ export const createTaskSchema = z.object({
   labelIds: labelIds.optional(),
   parentId: z.string().min(1).nullable().optional(),
   sectionId: sectionId.optional(),
+  recurrence: recurrenceSchema.nullable().optional(),
+  today: dateString.optional(),
 });
 
 export const updateTaskSchema = z
@@ -37,6 +40,8 @@ export const updateTaskSchema = z
     labelIds,
     sectionId,
     completed: z.boolean(),
+    recurrence: recurrenceSchema.nullable(),
+    today: dateString,
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, {
