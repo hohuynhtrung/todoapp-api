@@ -16,6 +16,10 @@ const description = z.string().max(5000);
 const priority = z.number().int().min(1).max(4);
 const projectId = z.string().min(1).nullable();
 const sectionId = z.string().min(1).nullable();
+const clock = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Giờ phải có dạng HH:mm");
+const reminders = z.array(z.number().int().min(0).max(10_080)).max(5); // tối đa 5 mốc, tối đa 7 ngày trước
 
 export const createTaskSchema = z.object({
   title,
@@ -28,6 +32,9 @@ export const createTaskSchema = z.object({
   sectionId: sectionId.optional(),
   recurrence: recurrenceSchema.nullable().optional(),
   today: dateString.optional(),
+  dueTime: clock.nullable().optional(),
+  reminders: reminders.optional(),
+  now: clock.optional(),
 });
 
 export const updateTaskSchema = z
@@ -42,6 +49,9 @@ export const updateTaskSchema = z
     completed: z.boolean(),
     recurrence: recurrenceSchema.nullable(),
     today: dateString,
+    dueTime: clock.nullable(),
+    reminders,
+    now: clock,
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, {

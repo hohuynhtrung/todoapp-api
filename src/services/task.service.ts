@@ -14,7 +14,9 @@ type Db = Prisma.TransactionClient;
 const MAX_DEPTH = 4; // task gốc là cấp 1, task con sâu nhất là cấp 4
 
 import {
+  firstDue,
   firstOccurrence,
+  nextDue,
   nextOccurrence,
   type Recurrence,
 } from "../utils/recurrence.js";
@@ -22,6 +24,22 @@ import { recurrenceSchema } from "../validators/recurrence.validator.js";
 
 const todayUTC = () => new Date().toISOString().slice(0, 10);
 const dateOnly = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+
+// Giờ chỉ có nghĩa khi task có ngày; nhắc việc chỉ có nghĩa khi task có giờ
+function normalizeSchedule(
+  dueDate: string | null,
+  dueTime: string | null,
+  reminders: number[],
+) {
+  if (!dueDate)
+    return { dueDate: null, dueTime: null, reminders: [] as number[] };
+  if (!dueTime) return { dueDate, dueTime: null, reminders: [] as number[] };
+  return {
+    dueDate,
+    dueTime,
+    reminders: [...new Set(reminders)].sort((a, b) => a - b),
+  };
+}
 
 // Đọc quy tắc đã lưu; dữ liệu hỏng thì coi như không lặp
 function parseStoredRecurrence(json: string | null): Recurrence | null {
@@ -45,6 +63,8 @@ const toPublicTask = (t: TaskWithLabels) => ({
   description: t.description,
   priority: t.priority,
   dueDate: t.dueDate ? t.dueDate.toISOString().slice(0, 10) : null,
+  dueTime: t.dueTime,
+  reminders: t.reminders,
   projectId: t.projectId,
   sectionId: t.sectionId,
   parentId: t.parentId,
@@ -292,11 +312,20 @@ export const taskService = {
     let sectionId = input.sectionId ?? null;
     const parentId = input.parentId ?? null;
     const recurrence = input.recurrence ?? null;
-    const dueDate =
-      input.dueDate ??
-      (recurrence
-        ? firstOccurrence(recurrence, input.today ?? todayUTC())
-        : null);
+    const now = { date: input.today ?? todayUTC(), time: input.now ?? "00:00" };
+    let dueDate = input.dueDate ?? null;
+    let dueTime = input.dueTime ?? null;
+    if (recurrence && !dueDate) {
+      const first = firstDue(recurrence, now);
+      dueDate = first.date;
+      dueTime = dueTime ?? first.time;
+    }
+    // Có giờ mà chưa chọn nhắc việc thì mặc định nhắc đúng giờ
+    const schedule = normalizeSchedule(
+      dueDate,
+      dueTime,
+      input.reminders ?? (dueTime ? [0] : []),
+    );
 
     if (parentId) {
       const parent = await prisma.task.findFirst({
@@ -339,7 +368,9 @@ export const taskService = {
           title: input.title,
           description: input.description,
           priority: input.priority,
-          dueDate: dueDate ? toDate(dueDate) : null,
+          dueDate: schedule.dueDate ? toDate(schedule.dueDate) : null,
+          dueTime: schedule.dueTime,
+          reminders: schedule.reminders,
           recurrence: recurrence ? JSON.stringify(recurrence) : null,
           projectId,
           sectionId,
@@ -395,7 +426,9 @@ export const taskService = {
       title?: string;
       description?: string;
       priority?: number;
+      dueTime?: string | null;
       dueDate?: Date | null;
+      reminders?: number[];
       projectId?: string | null;
       sectionId?: string | null;
       parentId?: string | null;
@@ -407,8 +440,7 @@ export const taskService = {
     if (input.title !== undefined) data.title = input.title;
     if (input.description !== undefined) data.description = input.description;
     if (input.priority !== undefined) data.priority = input.priority;
-    if (input.dueDate !== undefined)
-      data.dueDate = input.dueDate ? toDate(input.dueDate) : null;
+
     if (input.labelIds !== undefined) {
       const ids = [...new Set(input.labelIds)];
       await assertLabelsOwned(userId, ids);
@@ -426,18 +458,33 @@ export const taskService = {
       });
     }
 
+    // --- Lịch: ngày, giờ, nhắc việc, lặp lại ---
+    const now = { date: input.today ?? todayUTC(), time: input.now ?? "00:00" };
     const rule =
       input.recurrence !== undefined
         ? input.recurrence
         : parseStoredRecurrence(existing.recurrence);
-    const today = input.today ?? todayUTC();
+    let dueDate =
+      input.dueDate !== undefined ? input.dueDate : dateOnly(existing.dueDate);
+    let dueTime =
+      input.dueTime !== undefined ? input.dueTime : existing.dueTime;
+    const reminders =
+      input.reminders !== undefined ? input.reminders : existing.reminders;
+    let scheduleTouched =
+      input.dueDate !== undefined ||
+      input.dueTime !== undefined ||
+      input.reminders !== undefined;
+
     if (input.recurrence !== undefined) {
       data.recurrence = input.recurrence
         ? JSON.stringify(input.recurrence)
         : null;
-      // Đặt lặp lại cho task chưa có ngày: lấy ngày đầu tiên theo quy tắc
-      if (input.recurrence && !existing.dueDate && !input.dueDate) {
-        data.dueDate = toDate(firstOccurrence(input.recurrence, today));
+      // Đặt lặp lại cho task chưa có ngày: lấy hạn đầu tiên theo quy tắc
+      if (input.recurrence && !dueDate) {
+        const first = firstDue(input.recurrence, now);
+        dueDate = first.date;
+        dueTime = dueTime ?? first.time;
+        scheduleTouched = true;
       }
     }
 
@@ -447,10 +494,16 @@ export const taskService = {
       const wasCompleted = existing.completedAt !== null;
       if (input.completed && !wasCompleted) {
         if (rule) {
+          // Task lặp lại sang kỳ kế (ngày, và cả giờ nếu lặp theo giờ)
           completion = "RECURRED";
-          data.dueDate = toDate(
-            nextOccurrence(rule, dateOnly(existing.dueDate), today),
+          const next = nextDue(
+            rule,
+            dueDate ? { date: dueDate, time: dueTime } : null,
+            now,
           );
+          dueDate = next.date;
+          dueTime = next.time;
+          scheduleTouched = true;
         } else {
           completion = "COMPLETED";
         }
@@ -459,6 +512,13 @@ export const taskService = {
         completion = "UNCOMPLETED";
         data.completedAt = null;
       }
+    }
+
+    if (scheduleTouched) {
+      const s = normalizeSchedule(dueDate, dueTime, reminders);
+      data.dueDate = s.dueDate ? toDate(s.dueDate) : null;
+      data.dueTime = s.dueTime;
+      data.reminders = s.reminders;
     }
 
     const task = await prisma.$transaction(async (tx) => {

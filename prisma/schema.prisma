@@ -28,6 +28,8 @@ model User {
     labels          Label[]
     filters         Filter[]
     sections        Section[]
+    timeZone        String          @default("UTC")
+    notifications   Notification[]
 
     @@map("users")
 }
@@ -81,6 +83,8 @@ model Task {
     sectionId   String?   @map("section_id")
     section     Section?  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
     recurrence  String?
+    dueTime     String?
+    reminders   Int[]
 
     @@index([userId, completedAt])
     @@index([userId, dueDate])
@@ -173,4 +177,22 @@ model Section {
 
     @@index([userId, projectId, position])
     @@map("sections")
+}
+
+model Notification {
+    id        String    @id @default(uuid())
+    kind      String    @default("reminder")
+    title     String
+    body      String
+    taskId    String?   @map("task_id") // không có khóa ngoại: xóa task thì thông báo vẫn còn
+    remindAt  DateTime? @map("remind_at")
+    dedupeKey String    @unique @map("dedupe_key") // task + ngày + giờ + mốc nhắc: mỗi mốc chỉ nhắc một lần
+    readAt    DateTime? @map("read_at")
+    createdAt DateTime  @default(now()) @map("created_at")
+    userId    String    @map("user_id")
+    user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId, createdAt])
+    @@index([userId, readAt])
+    @@map("notifications")
 }

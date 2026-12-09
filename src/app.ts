@@ -10,6 +10,8 @@ import activityRoutes from "./routes/activity.routes.js";
 import labelRoutes from "./routes/label.routes.js";
 import filterRoutes from "./routes/filter.routes.js";
 import sectionRoutes from "./routes/section.routes.js";
+import notificationRoutes from "./routes/notification.routes.js";
+import settingsRoutes from "./routes/settings.routes.js";
 import { errorHandler, notFound } from "./middlewares/error.middleware.js";
 
 export const app = express();
@@ -30,6 +32,9 @@ app.use("/api/sections", sectionRoutes);
 app.use("/api/activity", activityRoutes);
 app.use("/api/labels", labelRoutes);
 app.use("/api/filters", filterRoutes);
+app.use("/api/sections", sectionRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/settings", settingsRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

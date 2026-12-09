@@ -3,7 +3,7 @@ import { z } from "zod";
 export const recurrenceSchema = z
   .object({
     text: z.string().trim().min(1).max(120),
-    freq: z.enum(["day", "week", "month", "year"]),
+    freq: z.enum(["hour", "day", "week", "month", "year"]),
     interval: z.number().int().min(1).max(366),
     weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
     monthDay: z

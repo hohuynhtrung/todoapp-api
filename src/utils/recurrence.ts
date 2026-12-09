@@ -1,17 +1,21 @@
-// Quy tắc lặp lại và cách tính ngày kế tiếp.
+// Quy tắc lặp lại và cách tính ngày/giờ kế tiếp.
 // FILE NÀY GIỐNG HỆT Ở API VÀ UI (todoapp-api/src/utils/recurrence.ts và todoapp-ui/src/utils/recurrence-core.ts):
-// sửa một nơi thì sửa cả hai. Mọi ngày là chuỗi "YYYY-MM-DD", tính bằng UTC nên không lệch múi giờ hay giờ mùa hè.
+// sửa một nơi thì sửa cả hai. Ngày là chuỗi "YYYY-MM-DD", giờ là "HH:mm" (giờ địa phương, coi như giờ treo);
+// mọi phép tính dùng UTC nên không lệch múi giờ hay giờ mùa hè.
 
 export type Recurrence = {
   text: string; // cách hiển thị, ví dụ "every monday"
-  freq: "day" | "week" | "month" | "year";
+  freq: "hour" | "day" | "week" | "month" | "year";
   interval: number; // mỗi N đơn vị
   weekdays?: number[]; // chỉ với freq "week": 0 = Chủ nhật ... 6 = thứ Bảy
   monthDay?: number; // chỉ với freq "month": 1..31, -1 = ngày cuối tháng
-  fromCompletion: boolean; // "every!": tính từ ngày hoàn thành thay vì từ hạn cũ
+  fromCompletion: boolean; // "every!": tính từ lúc hoàn thành thay vì từ hạn cũ
 };
 
+export type DueParts = { date: string; time: string | null };
+
 const DAY_MS = 86_400_000;
+const MIN_MS = 60_000;
 
 const toMs = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
@@ -26,9 +30,21 @@ const weekStart = (iso: string) => addDays(iso, -((weekday(iso) + 6) % 7)); // t
 const daysInMonth = (year: number, month0: number) =>
   new Date(Date.UTC(year, month0 + 1, 0)).getUTCDate();
 
-// Ngày xuất hiện ĐẦU TIÊN LỚN HƠN `ref`, theo chuỗi ngày tính từ `anchor`
+const clockMinutes = (time: string) => {
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + m;
+};
+const dateTimeMs = (date: string, time: string) =>
+  toMs(date) + clockMinutes(time) * MIN_MS;
+const splitMs = (ms: number): { date: string; time: string } => {
+  const iso = new Date(ms).toISOString();
+  return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
+};
+
+// Ngày xuất hiện ĐẦU TIÊN LỚN HƠN `ref`, theo chuỗi ngày tính từ `anchor` (không dùng cho freq "hour")
 function firstAfter(rule: Recurrence, anchor: string, ref: string): string {
   const { freq, interval } = rule;
+  if (freq === "hour") return addDays(ref, 1);
 
   // Mỗi N ngày, hoặc mỗi N tuần (không chọn thứ cụ thể)
   if (freq === "day" || (freq === "week" && !rule.weekdays)) {
@@ -78,9 +94,7 @@ function firstAfter(rule: Recurrence, anchor: string, ref: string): string {
   return addDays(ref, 366);
 }
 
-// Hạn kế tiếp khi hoàn thành một task lặp lại.
-// - "every!" (hoặc task chưa có hạn): tính từ hôm nay.
-// - Còn lại: theo nhịp từ hạn cũ, và luôn sau cả hạn cũ lẫn hôm nay (task quá hạn nhảy tới kỳ tương lai gần nhất).
+// Hạn kế tiếp (chỉ ngày) khi hoàn thành một task lặp lại theo ngày trở lên
 export function nextOccurrence(
   rule: Recurrence,
   due: string | null,
@@ -91,7 +105,37 @@ export function nextOccurrence(
   return firstAfter(rule, due, ref);
 }
 
-// Ngày đầu tiên (kể cả hôm nay) khớp quy tắc, dùng khi vừa đặt lặp lại cho task chưa có ngày
+// Ngày đầu tiên (kể cả hôm nay) khớp quy tắc
 export function firstOccurrence(rule: Recurrence, today: string): string {
   return firstAfter(rule, today, addDays(today, -1));
+}
+
+// Hạn kế tiếp gồm cả giờ. Lặp lại theo giờ: cộng N giờ vào hạn cũ cho tới khi vượt qua thời điểm hiện tại;
+// các kiểu khác: tính ngày như trên và giữ nguyên giờ.
+export function nextDue(
+  rule: Recurrence,
+  due: DueParts | null,
+  now: { date: string; time: string },
+): DueParts {
+  if (rule.freq === "hour") {
+    const step = rule.interval * 60 * MIN_MS;
+    const nowMs = dateTimeMs(now.date, now.time);
+    if (rule.fromCompletion || !due) return splitMs(nowMs + step);
+    const dueMs = dateTimeMs(due.date, due.time ?? now.time);
+    const k = Math.floor((Math.max(dueMs, nowMs) - dueMs) / step) + 1;
+    return splitMs(dueMs + k * step);
+  }
+  return {
+    date: nextOccurrence(rule, due?.date ?? null, now.date),
+    time: due?.time ?? null,
+  };
+}
+
+// Hạn đầu tiên khi vừa đặt lặp lại cho task chưa có ngày (theo giờ thì bắt đầu từ bây giờ)
+export function firstDue(
+  rule: Recurrence,
+  now: { date: string; time: string },
+): DueParts {
+  if (rule.freq === "hour") return { date: now.date, time: now.time };
+  return { date: firstOccurrence(rule, now.date), time: null };
 }
