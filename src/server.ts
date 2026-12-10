@@ -3,6 +3,7 @@ import { env } from "./config/env.js";
 import { prisma } from "./lib/prisma.js";
 import { sessionService } from "./services/session.service.js";
 import {
+  dispatchReminderEmails,
   fireDueReminders,
   purgeOldNotifications,
 } from "./services/reminder.service.js";
@@ -11,11 +12,22 @@ const server = app.listen(env.PORT, () => {
   console.log(`API chạy tại http://localhost:${env.PORT}`);
 });
 
-// Bộ hẹn giờ nhắc việc: chạy ngay lúc khởi động (bù các mốc nhắc lỡ trong 24 giờ) rồi lặp lại mỗi 30 giây
-const runReminders = () =>
-  fireDueReminders().catch((e) => console.error("[reminders]", e));
+// Bộ hẹn giờ nhắc việc: tạo thông báo rồi gửi email, chạy ngay lúc khởi động và lặp lại mỗi 30 giây
+let reminderRunning = false;
+const runReminders = async () => {
+  if (reminderRunning) return;
+  reminderRunning = true;
+  try {
+    await fireDueReminders();
+    await dispatchReminderEmails();
+  } catch (e) {
+    console.error("[reminders]", e);
+  } finally {
+    reminderRunning = false;
+  }
+};
 void runReminders();
-setInterval(runReminders, 30_000).unref();
+setInterval(() => void runReminders(), 30_000).unref();
 setInterval(
   () =>
     purgeOldNotifications().catch((e) => console.error("[notifications]", e)),

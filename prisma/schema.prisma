@@ -12,6 +12,13 @@ enum TokenType {
     PASSWORD_RESET
 }
 
+enum EmailStatus {
+    NONE // không cần gửi email (người dùng tắt email nhắc việc)
+    PENDING // đang chờ gửi
+    SENT
+    FAILED
+}
+
 model User {
     id              String          @id @default(uuid())
     name            String
@@ -30,6 +37,7 @@ model User {
     sections        Section[]
     timeZone        String          @default("UTC")
     notifications   Notification[]
+    emailReminders  Boolean         @default(false) @map("email_reminders")
 
     @@map("users")
 }
@@ -180,18 +188,21 @@ model Section {
 }
 
 model Notification {
-    id        String    @id @default(uuid())
-    kind      String    @default("reminder")
-    title     String
-    body      String
-    taskId    String?   @map("task_id") // không có khóa ngoại: xóa task thì thông báo vẫn còn
-    remindAt  DateTime? @map("remind_at")
-    dedupeKey String    @unique @map("dedupe_key") // task + ngày + giờ + mốc nhắc: mỗi mốc chỉ nhắc một lần
-    readAt    DateTime? @map("read_at")
-    createdAt DateTime  @default(now()) @map("created_at")
-    userId    String    @map("user_id")
-    user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    id            String      @id @default(uuid())
+    kind          String      @default("reminder")
+    title         String
+    body          String
+    taskId        String?     @map("task_id") // không có khóa ngoại: xóa task thì thông báo vẫn còn
+    remindAt      DateTime?   @map("remind_at")
+    dedupeKey     String      @unique @map("dedupe_key") // task + ngày + giờ + mốc nhắc: mỗi mốc chỉ nhắc một lần
+    readAt        DateTime?   @map("read_at")
+    createdAt     DateTime    @default(now()) @map("created_at")
+    userId        String      @map("user_id")
+    user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+    emailStatus   EmailStatus @default(NONE) @map("email_status")
+    emailAttempts Int         @default(0) @map("email_attempts")
 
+    @@index([emailStatus])
     @@index([userId, createdAt])
     @@index([userId, readAt])
     @@map("notifications")

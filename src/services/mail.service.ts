@@ -124,3 +124,46 @@ export async function sendPasswordResetEmail(
     `${text}\n${link}`,
   );
 }
+
+export type ReminderMailItem = { title: string; body: string };
+
+// Email nhắc việc: một hoặc nhiều mốc nhắc gộp trong một thư
+export async function sendReminderEmail(
+  to: string,
+  name: string,
+  items: ReminderMailItem[],
+) {
+  const openUrl = `${env.CLIENT_URL}/app/today`;
+  const settingsUrl = `${env.CLIENT_URL}/app/settings`;
+
+  const first = items[0].title.slice(0, 120);
+  const subject =
+    items.length === 1
+      ? `Reminder: ${first}`
+      : `${items.length} task reminders`;
+  const intro =
+    items.length === 1 ? "Here’s your reminder:" : "Here are your reminders:";
+
+  const rows = items
+    .map(
+      (i) =>
+        `<li style="margin:0 0 10px"><strong>${escapeHtml(i.title)}</strong><br><span style="color:#666;font-size:13px">${escapeHtml(i.body)}</span></li>`,
+    )
+    .join("");
+
+  const html = `
+  <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#202020">
+    <h2 style="color:#dc4c3e">Todoapp</h2>
+    <p>Hi ${escapeHtml(name)},</p>
+    <p>${intro}</p>
+    <ul style="padding-left:18px">${rows}</ul>
+    <p>
+      <a href="${openUrl}" style="display:inline-block;background:#dc4c3e;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Open Todoapp</a>
+    </p>
+    <p style="color:#666;font-size:12px">You’re getting this email because email reminders are turned on. <a href="${settingsUrl}">Turn them off in Settings</a>.</p>
+  </div>`;
+
+  const text = `Hi ${name},\n\n${intro}\n${items.map((i) => `- ${i.title} (${i.body})`).join("\n")}\n\nOpen Todoapp: ${openUrl}\nTurn off email reminders: ${settingsUrl}`;
+
+  await sendMail(to, subject, html, text);
+}
