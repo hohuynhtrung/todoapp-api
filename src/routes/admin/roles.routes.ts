@@ -58,4 +58,21 @@ router.delete("/:id", requirePermission("roles:manage"), async (req, res) => {
   ok(res);
 });
 
+// Danh sách vai trò rút gọn (không có quyền chi tiết), để hiển thị tên vai trò ở các trang khác
+router.get("/options", async (_req, res) => {
+  const roles = await adminRoleService.list();
+  ok(res, {
+    roles: roles.map(
+      ({ id, name, description, color, isSystem, permissionCount }) => ({
+        id,
+        name,
+        description,
+        color,
+        isSystem,
+        permissionCount,
+      }),
+    ),
+  });
+});
+
 export default router;

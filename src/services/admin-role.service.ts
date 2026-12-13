@@ -23,6 +23,7 @@ const toPublic = (r: RoleWithCount) => ({
   color: r.color,
   isSystem: r.isSystem,
   permissions: r.permissions,
+  permissionCount: r.permissions.length,
   userCount: r._count.users,
 });
 
