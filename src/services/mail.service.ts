@@ -167,3 +167,24 @@ export async function sendReminderEmail(
 
   await sendMail(to, subject, html, text);
 }
+
+// Email mời người dùng do admin gửi
+export async function sendInvitationEmail(
+  to: string,
+  inviterName: string,
+  roleName: string,
+  link: string,
+) {
+  const subject = `${inviterName} invited you to Todoapp`;
+  const html = `
+  <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#202020">
+    <h2 style="color:#dc4c3e">Todoapp</h2>
+    <p><strong>${escapeHtml(inviterName)}</strong> invited you to join Todoapp as <strong>${escapeHtml(roleName)}</strong>.</p>
+    <p>
+      <a href="${link}" style="display:inline-block;background:#dc4c3e;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">Set your password</a>
+    </p>
+    <p style="color:#666;font-size:12px">This link works for 7 days. If you weren’t expecting this invitation, you can ignore this email.</p>
+  </div>`;
+  const text = `${inviterName} invited you to join Todoapp as ${roleName}.\nSet your password (valid for 7 days): ${link}`;
+  await sendMail(to, subject, html, text);
+}

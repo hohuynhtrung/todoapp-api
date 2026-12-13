@@ -13,10 +13,11 @@ import sectionRoutes from "./routes/section.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
 import settingsRoutes from "./routes/settings.routes.js";
 import { errorHandler, notFound } from "./middlewares/error.middleware.js";
+import adminRoutes from "./routes/admin/index.js";
 
 export const app = express();
 
-app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
+app.use(cors({ origin: [env.CLIENT_URL, env.ADMIN_URL], credentials: true }));
 app.use(express.json());
 app.use(cookieParser());
 
@@ -35,6 +36,8 @@ app.use("/api/filters", filterRoutes);
 app.use("/api/sections", sectionRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/settings", settingsRoutes);
+app.use("/api/admin/auth", rateLimit({ windowMs: 15 * 60 * 1000, limit: 60 }));
+app.use("/api/admin", adminRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

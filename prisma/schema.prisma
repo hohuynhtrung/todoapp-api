@@ -20,24 +20,32 @@ enum EmailStatus {
 }
 
 model User {
-    id              String          @id @default(uuid())
-    name            String
-    email           String          @unique
-    passwordHash    String          @map("password_hash")
-    emailVerifiedAt DateTime?       @map("email_verified_at")
-    createdAt       DateTime        @default(now()) @map("created_at")
-    updatedAt       DateTime        @updatedAt @map("updated_at")
-    tokens          Token[]
-    refreshTokens   RefreshToken[]
-    tasks           Task[]
-    projects        Project[]
-    activityEvents  ActivityEvent[]
-    labels          Label[]
-    filters         Filter[]
-    sections        Section[]
-    timeZone        String          @default("UTC")
-    notifications   Notification[]
-    emailReminders  Boolean         @default(false) @map("email_reminders")
+    id                 String          @id @default(uuid())
+    name               String
+    email              String          @unique
+    passwordHash       String          @map("password_hash")
+    emailVerifiedAt    DateTime?       @map("email_verified_at")
+    createdAt          DateTime        @default(now()) @map("created_at")
+    updatedAt          DateTime        @updatedAt @map("updated_at")
+    timeZone           String          @default("UTC")
+    emailReminders     Boolean         @default(false) @map("email_reminders")
+    roleId             String          @default("member") @map("role_id")
+    role               Role            @relation(fields: [roleId], references: [id])
+    lockedAt           DateTime?       @map("locked_at")
+    failedSignIns      Int             @default(0) @map("failed_sign_ins")
+    lastSignInAt       DateTime?       @map("last_sign_in_at")
+    twoFactorSecret    String?         @map("two_factor_secret") // đã mã hóa
+    twoFactorEnabledAt DateTime?       @map("two_factor_enabled_at")
+    tokens             Token[]
+    refreshTokens      RefreshToken[]
+    tasks              Task[]
+    projects           Project[]
+    activityEvents     ActivityEvent[]
+    labels             Label[]
+    filters            Filter[]
+    sections           Section[]
+    notifications      Notification[]
+    adminSessions      AdminSession[]
 
     @@map("users")
 }
@@ -206,4 +214,70 @@ model Notification {
     @@index([userId, createdAt])
     @@index([userId, readAt])
     @@map("notifications")
+}
+
+model Role {
+    id          String   @id // "super_admin", "admin"... hoặc "role-xxxxxxxx" cho vai trò tự tạo
+    name        String
+    description String   @default("")
+    color       String   @default("neutral")
+    isSystem    Boolean  @default(false) @map("is_system")
+    permissions String[] @default([])
+    createdAt   DateTime @default(now()) @map("created_at")
+    updatedAt   DateTime @updatedAt @map("updated_at")
+    users       User[]
+
+    @@map("roles")
+}
+
+// Một phiên đăng nhập vào admin console (một thiết bị)
+model AdminSession {
+    id            String    @id @default(uuid())
+    tokenHash     String    @unique @map("token_hash")
+    prevTokenHash String?   @map("prev_token_hash") // token ngay trước đó, để phát hiện bị dùng lại
+    ip            String
+    userAgent     String    @map("user_agent")
+    createdAt     DateTime  @default(now()) @map("created_at")
+    lastUsedAt    DateTime  @default(now()) @map("last_used_at")
+    expiresAt     DateTime  @map("expires_at")
+    revokedAt     DateTime? @map("revoked_at")
+    userId        String    @map("user_id")
+    user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@map("admin_sessions")
+}
+
+// Nhật ký thao tác. Không có khóa ngoại tới users để xóa người dùng thì lịch sử vẫn còn
+model AuditLog {
+    id         String   @id @default(uuid())
+    at         DateTime @default(now())
+    action     String
+    actorId    String?  @map("actor_id") // null = hệ thống
+    actorName  String   @map("actor_name")
+    actorEmail String?  @map("actor_email")
+    target     String?
+    changes    Json     @default("[]")
+    ip         String
+    device     String
+    location   String   @default("")
+
+    @@index([at])
+    @@index([actorId])
+    @@index([action])
+    @@map("audit_logs")
+}
+
+// Cài đặt hệ thống: luôn chỉ có một dòng (id = 1)
+model SystemSetting {
+    id                        Int      @id @default(1)
+    passwordMinLength         Int      @default(8) @map("password_min_length")
+    passwordRequireNumber     Boolean  @default(true) @map("password_require_number")
+    passwordRequireSymbol     Boolean  @default(false) @map("password_require_symbol")
+    requireTwoFactorForAdmins Boolean  @default(false) @map("require_two_factor_for_admins")
+    sessionTimeoutMinutes     Int      @default(480) @map("session_timeout_minutes")
+    maxFailedSignIns          Int      @default(5) @map("max_failed_sign_ins")
+    updatedAt                 DateTime @updatedAt @map("updated_at")
+
+    @@map("system_settings")
 }

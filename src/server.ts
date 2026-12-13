@@ -7,6 +7,7 @@ import {
   fireDueReminders,
   purgeOldNotifications,
 } from "./services/reminder.service.js";
+import { adminSessionService } from "./services/admin-session.service.js";
 
 const server = app.listen(env.PORT, () => {
   console.log(`API chạy tại http://localhost:${env.PORT}`);
@@ -37,6 +38,14 @@ setInterval(
 setInterval(
   () =>
     sessionService.cleanupExpired().catch((e) => console.error("[cleanup]", e)),
+  60 * 60 * 1000,
+).unref();
+
+setInterval(
+  () =>
+    adminSessionService
+      .cleanupExpired()
+      .catch((e) => console.error("[admin-sessions]", e)),
   60 * 60 * 1000,
 ).unref();
 

@@ -16,6 +16,17 @@ const envSchema = z.object({
   SMTP_PORT: z.coerce.number().default(587),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
+
+  // admin
+  ADMIN_URL: z.string().default("http://localhost:5174"),
+  ADMIN_JWT_SECRET: z
+    .string()
+    .min(32, "ADMIN_JWT_SECRET phải dài ít nhất 32 ký tự"),
+  ADMIN_ACCESS_TTL: z.string().default("15m"),
+  ADMIN_SESSION_DAYS: z.coerce.number().default(7),
+  TWO_FACTOR_KEY: z
+    .string()
+    .min(32, "TWO_FACTOR_KEY phải dài ít nhất 32 ký tự"),
 });
 
 export const env = envSchema.parse(process.env);

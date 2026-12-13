@@ -113,7 +113,18 @@ export const authService = {
         "Vui lòng xác thực email trước khi đăng nhập",
       );
     }
+    if (user.lockedAt) {
+      throw new AppError(
+        403,
+        "ACCOUNT_LOCKED",
+        "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên",
+      );
+    }
     const { accessToken, refreshToken } = await sessionService.start(user.id);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { lastSignInAt: new Date() },
+    });
     return { accessToken, refreshToken, user: toPublicUser(user) };
   },
 
@@ -130,6 +141,10 @@ export const authService = {
     const passwordHash = await bcrypt.hash(newPassword, 12);
     await prisma.$transaction([
       prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
+      prisma.user.updateMany({
+        where: { id: userId, emailVerifiedAt: null },
+        data: { emailVerifiedAt: new Date() },
+      }),
       prisma.token.deleteMany({ where: { userId, type: "PASSWORD_RESET" } }),
       prisma.refreshToken.updateMany({
         where: { userId, revokedAt: null },
