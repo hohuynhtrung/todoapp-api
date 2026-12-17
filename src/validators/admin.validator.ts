@@ -67,7 +67,7 @@ export const permissionChangesSchema = z.object({
 export const listAuditQuery = z.object({
   q: z.string().trim().max(100).default(""),
   category: z
-    .enum(["user", "role", "permission", "security", "settings"])
+    .enum(["user", "role", "permission", "security", "settings", "content"])
     .optional(),
   actor: z.string().max(100).optional(), // id người thực hiện, hoặc "system"
   from: isoDay.optional(),
@@ -97,3 +97,33 @@ export const dashboardQuery = z.object({
 export type ListUsersQuery = z.infer<typeof listUsersQuery>;
 export type ListAuditQuery = z.infer<typeof listAuditQuery>;
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;
+
+// ----- Nội dung người dùng -----
+const triState = z.enum(["true", "false"]).optional();
+
+export const listContentTasksQuery = z.object({
+  q: z.string().trim().max(100).default(""),
+  owner: id.optional(), // id người sở hữu
+  project: z.string().min(1).max(100).optional(), // id project, hoặc "inbox"
+  status: z.enum(["open", "completed"]).optional(),
+  priority: z.coerce.number().int().min(1).max(4).optional(),
+  moderated: triState, // true = đã bị ẩn, false = chưa
+  sort: z.enum(["newest", "oldest"]).default("newest"),
+  ...paging,
+});
+
+export const listContentProjectsQuery = z.object({
+  q: z.string().trim().max(100).default(""),
+  owner: id.optional(),
+  moderated: triState,
+  sort: z.enum(["newest", "oldest"]).default("newest"),
+  ...paging,
+});
+
+// Lý do bắt buộc: chủ sở hữu sẽ đọc được trong thông báo
+export const moderationReasonSchema = z.object({
+  reason: z.string().trim().min(5, "Lý do tối thiểu 5 ký tự").max(300),
+});
+
+export type ListContentTasksQuery = z.infer<typeof listContentTasksQuery>;
+export type ListContentProjectsQuery = z.infer<typeof listContentProjectsQuery>;

@@ -13,6 +13,7 @@ import meRoutes from "./me.routes.js";
 import rolesRoutes from "./roles.routes.js";
 import settingsRoutes from "./settings.routes.js";
 import usersRoutes from "./users.routes.js";
+import contentRoutes from "./content.routes.js";
 
 const router = Router();
 
@@ -23,6 +24,7 @@ router.use("/auth", authRoutes);
 router.use(requireAdmin);
 router.use("/me", meRoutes);
 router.use("/settings", settingsRoutes);
+router.use("/content", contentRoutes);
 
 // Các API quản trị: nếu chính sách bắt buộc 2FA thì phải bật 2FA trước
 router.use(enforceTwoFactor);

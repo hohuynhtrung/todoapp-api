@@ -79,28 +79,29 @@ model RefreshToken {
 }
 
 model Task {
-    id          String    @id @default(uuid())
+    id          String              @id @default(uuid())
     title       String
-    description String    @default("")
-    priority    Int       @default(4)
-    dueDate     DateTime? @map("due_date") @db.Date
-    completedAt DateTime? @map("completed_at")
-    createdAt   DateTime  @default(now()) @map("created_at")
-    updatedAt   DateTime  @updatedAt @map("updated_at")
-    userId      String    @map("user_id")
-    user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-    project     Project?  @relation(fields: [projectId], references: [id])
+    description String              @default("")
+    priority    Int                 @default(4)
+    dueDate     DateTime?           @map("due_date") @db.Date
+    completedAt DateTime?           @map("completed_at")
+    createdAt   DateTime            @default(now()) @map("created_at")
+    updatedAt   DateTime            @updatedAt @map("updated_at")
+    userId      String              @map("user_id")
+    user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+    project     Project?            @relation(fields: [projectId], references: [id])
     projectId   String?
     labels      Label[]
-    position    Int       @default(0)
-    parentId    String?   @map("parent_id")
-    parent      Task?     @relation("TaskTree", fields: [parentId], references: [id], onDelete: Cascade)
-    children    Task[]    @relation("TaskTree")
-    sectionId   String?   @map("section_id")
-    section     Section?  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+    position    Int                 @default(0)
+    parentId    String?             @map("parent_id")
+    parent      Task?               @relation("TaskTree", fields: [parentId], references: [id], onDelete: Cascade)
+    children    Task[]              @relation("TaskTree")
+    sectionId   String?             @map("section_id")
+    section     Section?            @relation(fields: [sectionId], references: [id], onDelete: Cascade)
     recurrence  String?
     dueTime     String?
     reminders   Int[]
+    moderations ContentModeration[]
 
     @@index([userId, completedAt])
     @@index([userId, dueDate])
@@ -111,16 +112,17 @@ model Task {
 }
 
 model Project {
-    id        String    @id @default(uuid())
-    name      String
-    color     String    @default("charcoal")
-    position  Int       @default(0)
-    createdAt DateTime  @default(now()) @map("created_at")
-    updatedAt DateTime  @updatedAt @map("updated_at")
-    userId    String    @map("user_id")
-    user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-    tasks     Task[]
-    sections  Section[]
+    id          String              @id @default(uuid())
+    name        String
+    color       String              @default("charcoal")
+    position    Int                 @default(0)
+    createdAt   DateTime            @default(now()) @map("created_at")
+    updatedAt   DateTime            @updatedAt @map("updated_at")
+    userId      String              @map("user_id")
+    user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+    tasks       Task[]
+    sections    Section[]
+    moderations ContentModeration[]
 
     @@index([userId, position])
     @@map("projects")
@@ -280,4 +282,32 @@ model SystemSetting {
     updatedAt                 DateTime @updatedAt @map("updated_at")
 
     @@map("system_settings")
+}
+
+enum ContentKind {
+    TASK
+    PROJECT
+}
+
+// Mỗi lần ẩn một task hoặc project: lưu bản gốc để khôi phục. restoredAt có giá trị = đã khôi phục (hết hiệu lực)
+model ContentModeration {
+    id                  String      @id @default(uuid())
+    kind                ContentKind
+    taskId              String?     @map("task_id")
+    task                Task?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
+    projectId           String?     @map("project_id")
+    project             Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+    ownerId             String      @map("owner_id") // không có khóa ngoại để giữ lịch sử khi người dùng bị xóa
+    originalTitle       String      @map("original_title")
+    originalDescription String      @default("") @map("original_description")
+    reason              String
+    moderatorId         String      @map("moderator_id")
+    moderatorName       String      @map("moderator_name")
+    createdAt           DateTime    @default(now()) @map("created_at")
+    restoredAt          DateTime?   @map("restored_at")
+
+    @@index([taskId])
+    @@index([projectId])
+    @@index([ownerId])
+    @@map("content_moderations")
 }
