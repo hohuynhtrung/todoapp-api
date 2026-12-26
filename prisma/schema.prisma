@@ -119,6 +119,7 @@ model Project {
     createdAt   DateTime            @default(now()) @map("created_at")
     updatedAt   DateTime            @updatedAt @map("updated_at")
     userId      String              @map("user_id")
+    shareToken  String?             @unique @map("share_token")
     user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
     tasks       Task[]
     sections    Section[]
@@ -310,4 +311,45 @@ model ContentModeration {
     @@index([projectId])
     @@index([ownerId])
     @@map("content_moderations")
+}
+
+enum ReportStatus {
+    OPEN
+    IN_REVIEW
+    RESOLVED
+    DISMISSED
+}
+
+enum ReportSource {
+    USER // người dùng báo cáo qua trang chia sẻ
+    STAFF // nhân viên admin gắn cờ
+}
+
+// Không có khóa ngoại: lưu ảnh chụp để báo cáo còn nguyên khi nội dung hoặc người dùng bị xóa
+model Report {
+    id           String       @id @default(uuid())
+    kind         ContentKind
+    taskId       String?      @map("task_id")
+    projectId    String?      @map("project_id") // với báo cáo task: project chứa task đó (nếu có)
+    targetTitle  String       @map("target_title")
+    ownerId      String       @map("owner_id")
+    ownerName    String       @map("owner_name")
+    reporterId   String       @map("reporter_id")
+    reporterName String       @map("reporter_name")
+    source       ReportSource
+    category     String // spam | abuse | inappropriate | illegal | other
+    details      String       @default("")
+    status       ReportStatus @default(OPEN)
+    assigneeId   String?      @map("assignee_id")
+    assigneeName String?      @map("assignee_name")
+    resolution   String?
+    resolvedAt   DateTime?    @map("resolved_at")
+    createdAt    DateTime     @default(now()) @map("created_at")
+    updatedAt    DateTime     @updatedAt @map("updated_at")
+
+    @@index([status, createdAt])
+    @@index([taskId])
+    @@index([projectId])
+    @@index([reporterId])
+    @@map("reports")
 }

@@ -14,6 +14,7 @@ import notificationRoutes from "./routes/notification.routes.js";
 import settingsRoutes from "./routes/settings.routes.js";
 import { errorHandler, notFound } from "./middlewares/error.middleware.js";
 import adminRoutes from "./routes/admin/index.js";
+import shareRoutes from "./routes/share.routes.js";
 
 export const app = express();
 
@@ -38,6 +39,8 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/admin/auth", rateLimit({ windowMs: 15 * 60 * 1000, limit: 60 }));
 app.use("/api/admin", adminRoutes);
+app.use("/api/shared", rateLimit({ windowMs: 15 * 60 * 1000, limit: 120 }));
+app.use("/api", shareRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

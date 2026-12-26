@@ -38,6 +38,7 @@ async function get(tzOffset: number) {
     withoutTwoFactor,
     pendingTooLong,
     locked,
+    openReports,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.user.count({ where: { createdAt: { lt: weekAgo } } }),
@@ -78,6 +79,7 @@ async function get(tzOffset: number) {
       },
     }),
     prisma.user.count({ where: { lockedAt: { not: null } } }),
+    prisma.report.count({ where: { status: "OPEN" } }),
   ]);
 
   // Lượt đăng nhập 7 ngày gần nhất, gom theo ngày của người dùng
@@ -120,6 +122,12 @@ async function get(tzOffset: number) {
       text: "invitations are pending for more than 7 days",
     },
     { id: "locked", tone: "info", count: locked, text: "accounts are locked" },
+    {
+      id: "reports",
+      tone: "warning",
+      count: openReports,
+      text: "reports are waiting for review",
+    },
   ].filter((a) => a.count > 0);
 
   return {

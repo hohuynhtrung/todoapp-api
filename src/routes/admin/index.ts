@@ -14,6 +14,7 @@ import rolesRoutes from "./roles.routes.js";
 import settingsRoutes from "./settings.routes.js";
 import usersRoutes from "./users.routes.js";
 import contentRoutes from "./content.routes.js";
+import reportsRoutes from "./reports.routes.js";
 
 const router = Router();
 
@@ -35,5 +36,6 @@ router.use("/audit-logs", auditRoutes);
 router.get("/permissions", requirePermission("roles:view"), (_req, res) =>
   ok(res, { groups: PERMISSION_GROUPS }),
 );
+router.use("/reports", reportsRoutes);
 
 export default router;

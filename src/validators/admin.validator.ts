@@ -14,6 +14,14 @@ const paging = {
   pageSize: z.coerce.number().int().min(1).max(100).default(10),
 };
 
+const reportCategory = z.enum([
+  "spam",
+  "abuse",
+  "inappropriate",
+  "illegal",
+  "other",
+]);
+
 // ----- Đăng nhập, tài khoản của chính mình -----
 export const loginSchema = z.object({ email, password });
 export const verifyTwoFactorSchema = z.object({
@@ -67,7 +75,15 @@ export const permissionChangesSchema = z.object({
 export const listAuditQuery = z.object({
   q: z.string().trim().max(100).default(""),
   category: z
-    .enum(["user", "role", "permission", "security", "settings", "content"])
+    .enum([
+      "user",
+      "role",
+      "permission",
+      "security",
+      "settings",
+      "content",
+      "report",
+    ])
     .optional(),
   actor: z.string().max(100).optional(), // id người thực hiện, hoặc "system"
   from: isoDay.optional(),
@@ -125,5 +141,43 @@ export const moderationReasonSchema = z.object({
   reason: z.string().trim().min(5, "Lý do tối thiểu 5 ký tự").max(300),
 });
 
+export const listReportsQuery = z.object({
+  q: z.string().trim().max(100).default(""),
+  status: z
+    .enum(["active", "open", "in_review", "resolved", "dismissed", "all"])
+    .default("active"),
+  category: reportCategory.optional(),
+  source: z.enum(["user", "staff"]).optional(),
+  sort: z.enum(["newest", "oldest"]).default("oldest"), // hàng đợi: cũ nhất xử lý trước
+  ...paging,
+});
+
+export const flagSchema = z
+  .object({
+    kind: z.enum(["task", "project"]),
+    id,
+    category: reportCategory,
+    details: z.string().trim().max(500).default(""),
+  })
+  .refine((v) => v.category !== "other" || v.details.length >= 5, {
+    message: "Hãy mô tả lý do",
+    path: ["details"],
+  });
+
+export const resolveReportSchema = z
+  .object({
+    outcome: z.enum(["hide", "delete", "dismiss", "resolve"]),
+    note: z.string().trim().max(300).default(""),
+  })
+  .refine(
+    (v) =>
+      (v.outcome !== "hide" && v.outcome !== "delete") || v.note.length >= 5,
+    {
+      message: "Lý do tối thiểu 5 ký tự",
+      path: ["note"],
+    },
+  );
+
+export type ListReportsQuery = z.infer<typeof listReportsQuery>;
 export type ListContentTasksQuery = z.infer<typeof listContentTasksQuery>;
 export type ListContentProjectsQuery = z.infer<typeof listContentProjectsQuery>;
