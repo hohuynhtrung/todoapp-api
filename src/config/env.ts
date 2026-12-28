@@ -27,6 +27,10 @@ const envSchema = z.object({
   TWO_FACTOR_KEY: z
     .string()
     .min(32, "TWO_FACTOR_KEY phải dài ít nhất 32 ký tự"),
+  // Số lớp proxy đứng trước API (Vercel, Render...) để lấy đúng IP người dùng. Máy dev: 0
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+  // Có khóa này thì gửi email qua Brevo API thay vì SMTP
+  BREVO_API_KEY: z.string().optional(),
 });
 
 export const env = envSchema.parse(process.env);

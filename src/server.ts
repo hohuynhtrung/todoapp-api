@@ -8,6 +8,9 @@ import {
   purgeOldNotifications,
 } from "./services/reminder.service.js";
 import { adminSessionService } from "./services/admin-session.service.js";
+import { assertProductionConfig } from "./config/production-checks.js";
+
+assertProductionConfig();
 
 const server = app.listen(env.PORT, () => {
   console.log(`API chạy tại http://localhost:${env.PORT}`);

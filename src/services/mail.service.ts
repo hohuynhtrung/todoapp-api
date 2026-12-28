@@ -12,6 +12,33 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
 
 let transporterPromise: Promise<Transporter> | null = null;
 
+// "Todoapp <a@b.com>" -> { name, email }
+function parseSender(from: string) {
+  const match = from.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  return match
+    ? { name: match[1].trim() || undefined, email: match[2].trim() }
+    : { email: from.trim() };
+}
+
+// Render gói Free chặn cổng SMTP 25/465/587, nên gửi qua HTTPS (cổng 443) bằng API của Brevo
+async function sendViaBrevo(to: string, subject: string, html: string) {
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": env.BREVO_API_KEY as string,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      sender: parseSender(env.MAIL_FROM),
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+    }),
+  });
+  if (!res.ok) throw new Error(`Brevo ${res.status}: ${await res.text()}`);
+}
+
 // Có SMTP_HOST thì dùng SMTP thật, không có thì dùng Ethereal (hộp thư giả để test)
 function getTransporter() {
   transporterPromise ??= (async () => {
@@ -61,6 +88,7 @@ async function sendMail(
   html: string,
   text: string,
 ) {
+  if (env.BREVO_API_KEY) return sendViaBrevo(to, subject, html);
   const transporter = await getTransporter();
   const info = await transporter.sendMail({
     from: env.MAIL_FROM,

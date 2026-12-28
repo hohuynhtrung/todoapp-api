@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
 import { env } from "./config/env.js";
 import authRoutes from "./routes/auth.routes.js";
 import taskRoutes from "./routes/task.routes.js";
@@ -17,6 +18,14 @@ import adminRoutes from "./routes/admin/index.js";
 import shareRoutes from "./routes/share.routes.js";
 
 export const app = express();
+
+app.set("trust proxy", env.TRUST_PROXY_HOPS); // đứng sau Vercel và Render: lấy đúng IP cho giới hạn tần suất và nhật ký
+app.use(helmet());
+// Không cho CDN hay trình duyệt lưu bản sao phản hồi API (có chứa token)
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 
 app.use(cors({ origin: [env.CLIENT_URL, env.ADMIN_URL], credentials: true }));
 app.use(express.json());

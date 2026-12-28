@@ -14,7 +14,7 @@ const prod = env.NODE_ENV === "production";
 const cookieBase = {
   httpOnly: true,
   secure: prod,
-  sameSite: (prod ? "none" : "lax") as "none" | "lax",
+  sameSite: "lax" as const,
   path: "/api/admin/auth",
 };
 const cookieOptions = {
